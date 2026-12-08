@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Argla — créer un personnage 3D</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body class="page-create">
+  <a class="skip" href="#form">Aller au formulaire</a>
+  <header>
+    <span class="brand" aria-hidden="true">Argla</span>
+    <nav class="pages" aria-label="Pages d'Argla">
+      <a href="/">Scènes</a>
+      <a href="/creer" aria-current="page">Créer un personnage 3D</a>
+      <a href="/poses">Poses et animations</a>
+      <a href="/aide">Aide et accessibilité</a>
+    </nav>
+  </header>
+  <main class="create">
+    <section id="form" aria-labelledby="c-title" tabindex="-1">
+      <h1 id="c-title" class="page-title">Créer un personnage 3D</h1>
+      <p class="muted" id="c-intro">Réglez les curseurs : l'aperçu se met à jour. Le personnage obtient un squelette, 4 animations (attente, marche, course, salut), un modèle .glb et un sprite pour la 2D.</p>
+      <div class="row">
+        <label class="grow">Type
+          <select id="c-kind"></select>
+        </label>
+        <label class="grow">Nom
+          <input id="c-name" autocomplete="off">
+        </label>
+      </div>
+      <div class="row">
+        <button type="button" id="c-random">Aléatoire</button>
+        <button type="button" id="c-reset">Valeurs par défaut</button>
+      </div>
+      <div id="c-fields"></div>
+      <div id="c-extras"></div>
+    </section>
+
+    <section id="preview" aria-labelledby="p-title">
+      <h2 id="p-title" class="sr-only">Aperçu</h2>
+      <div id="p-view"></div>
+      <div class="p-bar">
+        <div class="seg" role="group" aria-label="Point de vue">
+          <button type="button" data-az="0" aria-pressed="true">Face</button>
+          <button type="button" data-az="35" aria-pressed="false">3/4</button>
+          <button type="button" data-az="90" aria-pressed="false">Profil</button>
+          <button type="button" data-az="180" aria-pressed="false">Dos</button>
+        </div>
+        <label>Cadrage
+          <select id="p-frame"><option value="full">En pied</option><option value="bust">Buste</option><option value="face">Visage</option></select>
+        </label>
+        <label>Mouvement <select id="p-anim"><option value="">Pose de base</option></select></label>
+        <label><input type="checkbox" id="p-turn"> Tourner</label>
+      </div>
+      <div class="p-actions">
+        <button type="button" id="c-create" class="primary">Créer et ajouter à la bibliothèque</button>
+        <a class="btn" href="/" id="c-back">Retour aux scènes</a>
+      </div>
+      <div id="c-status" class="status" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+  <script type="module" src="/static/creer.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Argla — atelier procédural</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #1b1b21; color: #ddd; font: 13px system-ui; overflow: hidden; }
+    #info { position: absolute; left: 12px; top: 10px; }
+  </style>
+  <script type="importmap">
+    { "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <div id="info">Atelier procédural · ?kind=humain|dragon · glisser pour tourner</div>
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+    import { KINDS } from "./engine/procedural/index.js";
+    import { photoStudio, enhanceHuman } from "./engine/photoreal.js";
+
+    const params = Object.fromEntries(new URLSearchParams(location.search));
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(params.bg ? `#${params.bg}` : "#f4f3f1");
+    // rendu photo (studio, occlusion, peau) pour l'humain réaliste ; ?photo=0 pour l'éclairage simple
+    const photo = params.photo ? params.photo !== "0" : params.kind === "realiste";
+    if (!photo) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      scene.environmentIntensity = 0.8;
+      const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+      sun.position.set(4, 9, 7);
+      sun.castShadow = true;
+      sun.shadow.mapSize.set(2048, 2048);
+      Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 8, bottom: -6 });
+      scene.add(sun);
+    }
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: 0.18 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const kind = KINDS[params.kind || "dragon"];
+    const opts = { base: params.base === "1" };
+    for (const [k, v] of Object.entries(params)) if (k in kind.defaults && k !== "base") opts[k] = isNaN(+v) || v.startsWith("#") ? v : +v;
+    await kind.prepare?.(params);
+    const model = kind.build(opts);
+    scene.add(model);
+    window.model = model;
+    const box = new THREE.Box3().setFromObject(model);
+    const H = box.max.y;
+
+    const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 200);
+    const az = +(params.az ?? 35) * Math.PI / 180;
+    const dist = H * 2.6 * (params.zoom ? 1 / +params.zoom : 1);
+    const ty = params.ty ? +params.ty : params.zoom ? 0.85 : 0.5; // hauteur visée (fraction de la taille)
+    camera.position.set(Math.sin(az) * dist, H * (params.ty ? ty : 0.65), Math.cos(az) * dist);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, H * ty, 0);
+    controls.update();
+    const studio = photo ? photoStudio(renderer, scene, camera, params.exposure ? { exposure: +params.exposure } : {}) : null;
+    if (photo) enhanceHuman(model);
+    window.atelier = { renderer, scene, camera, studio };
+    addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); studio?.setSize(innerWidth, innerHeight); });
+    // ?anim=Marche : joue une animation ; ?t=0.3 : fige l'instant
+    const clip = (model.animations || []).find((c) => c.name === params.anim);
+    const mixer = clip ? new THREE.AnimationMixer(model) : null;
+    if (mixer) { mixer.clipAction(clip).play(); if (params.t) mixer.setTime(+params.t); }
+    const clock = new THREE.Clock();
+    renderer.setAnimationLoop(() => { if (mixer && !params.t) mixer.update(clock.getDelta()); controls.update(); studio ? studio.render() : renderer.render(scene, camera); });
+  </script>
+</body>
+</html>

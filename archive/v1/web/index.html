@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Argla</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="https://unpkg.com/force-graph@1.47.4/dist/force-graph.min.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">Argla</div>
+    <nav id="tabs">
+      <button data-view="graph" class="active">Graphe</button>
+      <button data-view="gallery">Galerie</button>
+      <button data-view="timeline">Chronologie</button>
+      <button data-view="compose">Composition</button>
+      <button data-view="projects">Projets</button>
+    </nav>
+    <input id="search" type="search" placeholder="Rechercher…">
+    <button id="settings-btn" title="Réglages">⚙</button>
+  </header>
+
+  <main>
+    <aside id="left">
+      <section class="card">
+        <h3>Nouveau passage</h3>
+        <div class="row">
+          <input id="book" placeholder="Livre">
+          <input id="chapter" placeholder="Chapitre">
+        </div>
+        <textarea id="passage" rows="10" placeholder="Collez un passage du livre, ou décrivez une scène…"></textarea>
+        <button id="extract" class="primary">Extraire les personnages et scènes</button>
+        <div id="extract-status" class="status"></div>
+      </section>
+      <section class="card">
+        <h3>Catégories</h3>
+        <div id="filters"></div>
+        <div id="counts" class="muted"></div>
+      </section>
+    </aside>
+
+    <section id="center">
+      <div id="view-graph" class="view active"><div id="graph"></div></div>
+      <div id="view-gallery" class="view"><div id="gallery" class="grid"></div></div>
+      <div id="view-timeline" class="view"><div id="timeline"></div></div>
+      <div id="view-compose" class="view">
+        <div class="comp-bar">
+          <select id="comp-scene"></select>
+          <button id="comp-auto" title="Replacer tout selon le graphe de scène">Mise en page auto</button>
+          <select id="comp-add"></select>
+          <span class="spacer"></span>
+          <span id="comp-dirty" class="muted"></span>
+          <button id="comp-save">Enregistrer</button>
+          <button id="comp-render" class="primary">Rendu PNG</button>
+          <button id="comp-repaint" title="L'IA repeint la composition en gardant la mise en place">Rendu IA</button>
+          <a id="comp-export" class="btn" title="scene.json + toutes les images">Exporter .zip</a>
+        </div>
+        <div id="stage-wrap"><div id="stage"></div></div>
+        <div id="layer-panel" class="muted">Glissez un calque pour le déplacer · molette pour le redimensionner · F pour le retourner · Suppr pour l'enlever.</div>
+        <div id="comp-status" class="status"></div>
+      </div>
+      <div id="view-projects" class="view">
+        <div class="row project-new">
+          <input id="project-name" placeholder="Nom du nouveau projet">
+          <button id="project-create" class="primary">Créer</button>
+        </div>
+        <div id="projects"></div>
+      </div>
+    </section>
+
+    <aside id="right">
+      <div id="inspector" class="empty">Sélectionnez un élément du graphe.</div>
+    </aside>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h3>Réglages du coffre</h3>
+      <label>Style visuel global (anglais)
+        <textarea id="set-style" rows="3"></textarea>
+      </label>
+      <label>Générateur d'images
+        <select id="set-provider">
+          <option value="placeholder">Aperçu local (sans IA)</option>
+          <option value="openai">OpenAI gpt-image</option>
+          <option value="gemini">Google Gemini</option>
+        </select>
+      </label>
+      <div class="row end">
+        <button value="cancel">Annuler</button>
+        <button id="settings-save" value="ok" class="primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="lightbox"><img id="lightbox-img" alt=""></dialog>
+  <script src="/static/app.js"></script>
+</body>
+</html>

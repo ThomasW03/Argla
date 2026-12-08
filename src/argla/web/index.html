@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Argla — éditeur de scènes</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#stage">Aller à la scène</a>
+  <a class="skip" href="#inspector">Aller aux réglages</a>
+  <header>
+    <span class="brand" aria-hidden="true">Argla</span>
+    <nav class="pages" aria-label="Pages d'Argla">
+      <a href="/" aria-current="page">Scènes</a>
+      <a href="/creer">Créer un personnage 3D</a>
+      <a href="/poses">Poses et animations</a>
+      <a href="/aide">Aide et accessibilité</a>
+    </nav>
+    <label class="sr-only" for="scene-select">Scène en cours</label>
+    <select id="scene-select"></select>
+    <button id="scene-new">+ Scène</button>
+    <button id="undo" aria-label="Annuler" title="Annuler (Ctrl+Z)" aria-keyshortcuts="Control+Z" disabled>↶</button>
+    <button id="redo" aria-label="Rétablir" title="Rétablir (Ctrl+Y)" aria-keyshortcuts="Control+Y" disabled>↷</button>
+    <span class="spacer"></span>
+    <span id="save-state" class="muted" role="status"></span>
+    <button id="export-png" class="primary">Rendu PNG</button>
+    <button id="video-btn">Vidéo…</button>
+    <details class="menu">
+      <summary class="btn">Exporter</summary>
+      <div class="menu-body">
+        <a id="export-zip" class="btn">Paquet Argla (.zip : scène, assets, images)</a>
+        <button id="export-renpy">Projet Ren'Py (décor, personnages, dialogues)</button>
+        <button id="repaint">Passe IA (repeindre le rendu)</button>
+      </div>
+    </details>
+    <button id="settings-btn" aria-label="Réglages des générateurs" title="Réglages des générateurs">⚙</button>
+  </header>
+
+  <h1 class="sr-only">Éditeur de scènes Argla</h1>
+  <main>
+    <aside id="library" aria-labelledby="lib-title">
+      <h2 id="lib-title" class="panel-title">Bibliothèque</h2>
+      <div id="lib-tabs" role="group" aria-label="Type d'asset">
+        <button data-type="personnage" aria-pressed="true">Personnages</button>
+        <button data-type="objet" aria-pressed="false">Objets</button>
+        <button data-type="decor" aria-pressed="false">Décors</button>
+      </div>
+      <ul id="lib-list" aria-label="Assets"></ul>
+      <details id="lib-new" class="card">
+        <summary>+ Nouvel asset (généré par IA ou importé)</summary>
+        <label for="new-name">Nom</label>
+        <input id="new-name" autocomplete="off">
+        <label for="new-desc">Description visuelle (ce que le générateur doit dessiner)</label>
+        <textarea id="new-desc" rows="3"></textarea>
+        <button id="new-create" class="primary">Créer</button>
+      </details>
+      <div class="card create-links">
+        <a class="btn" href="/creer">+ Personnage 3D (humain réaliste, stylisé, dragon)</a>
+        <button id="gen-open">+ Personnage à pièces (pixel, façon RPG Maker)</button>
+      </div>
+      <div id="asset-panel"></div>
+    </aside>
+
+    <section id="viewport" aria-labelledby="vp-title">
+      <h2 id="vp-title" class="sr-only">Vue de la scène</h2>
+      <div class="vp-bar">
+        <div class="seg" id="mode" role="group" aria-label="Rendu de la vue">
+          <button data-mode="2d" aria-pressed="true">2D</button><button data-mode="3d" aria-pressed="false">3D</button>
+        </div>
+        <span class="opts3d" hidden>
+          <label><input type="checkbox" id="free-cam"> Caméra libre</label>
+          <button id="reset-view">Vue de la scène</button>
+          <label><input type="checkbox" id="billboard" checked> Cartes face caméra</label>
+        </span>
+        <label class="opts2d"><input type="checkbox" id="h-grid" checked> Grille au sol</label>
+        <label class="opts2d"><input type="checkbox" id="h-horizon" checked> Horizon</label>
+        <label><input type="checkbox" id="h-thirds"> Tiers</label>
+        <label><input type="checkbox" id="h-safe"> Cadre sûr</label>
+        <details class="menu help-inline">
+          <summary class="btn">Raccourcis</summary>
+          <div class="menu-body muted">
+            Glisser un asset dans la scène, ou « Ajouter à la scène ».<br>
+            Glisser au sol : déplacer · molette : taille · Maj+molette : hauteur<br>
+            Flèches : déplacer la sélection · F : retourner · D : dupliquer · Suppr : retirer<br>
+            Espace : lire / pause · K : clé d'animation · Échap : désélectionner
+          </div>
+        </details>
+      </div>
+      <div id="stage" tabindex="-1">
+        <canvas id="canvas" role="img" aria-label="Scène"></canvas>
+        <div id="dlg-overlay" aria-hidden="true"></div>
+      </div>
+
+      <section id="timeline" aria-labelledby="tl-title">
+        <h2 id="tl-title" class="sr-only">Animation de la scène</h2>
+        <div class="tl-row">
+          <button id="tl-start" aria-label="Revenir au début" title="Revenir au début">⏮</button>
+          <button id="tl-play" aria-label="Lire l'animation" title="Lire / pause (Espace)" aria-keyshortcuts="Space">▶</button>
+          <button id="tl-prev" aria-label="Clé précédente" title="Clé précédente">◂◆</button>
+          <button id="tl-next" aria-label="Clé suivante" title="Clé suivante">◆▸</button>
+          <label class="tl-time"><span class="sr-only">Instant</span>
+            <input id="tl-time" type="range" min="0" max="6" step="0.04" value="0">
+          </label>
+          <output id="tl-time-val" for="tl-time">0,00 s</output>
+          <label class="tl-num">Durée <input id="tl-dur" type="number" min="1" max="600" step="0.5" value="6"> s</label>
+          <label><input type="checkbox" id="tl-loop" checked> Boucle</label>
+        </div>
+        <div class="tl-row">
+          <button id="tl-key" title="Mémorise la position, la taille et la rotation de la sélection à cet instant (K)" aria-keyshortcuts="K">◆ Clé sur la sélection</button>
+          <button id="tl-unkey">Supprimer la clé ici</button>
+          <button id="tl-camkey" title="Mémorise la focale, la hauteur et l'horizon de la caméra à cet instant">◆ Clé caméra</button>
+          <button id="tl-line">💬 Réplique ici</button>
+          <div id="tl-track" aria-label="Clés et répliques" role="group"></div>
+        </div>
+      </section>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <aside id="inspector" tabindex="-1" aria-labelledby="ins-title"></aside>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form method="dialog">
+      <h2 id="settings-title">Réglages des générateurs</h2>
+      <label>Style visuel des assets générés (anglais)
+        <textarea id="set-style" rows="3"></textarea>
+      </label>
+      <label>Générateur d'images
+        <select id="set-provider">
+          <option value="placeholder">Aperçu local (sans IA, gratuit)</option>
+          <option value="openai">OpenAI gpt-image</option>
+          <option value="gemini">Google Gemini</option>
+        </select>
+      </label>
+      <label>Générateur de modèles 3D
+        <select id="set-model-provider">
+          <option value="placeholder">Découpe papier locale (sans IA, gratuit)</option>
+          <option value="meshy">Meshy (image → 3D + squelette, clé MESHY_API_KEY)</option>
+        </select>
+      </label>
+      <div class="row end">
+        <button value="cancel">Annuler</button>
+        <button id="settings-save" value="ok" class="primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="mat-editor" hidden role="dialog" aria-modal="true" aria-label="Matériaux et textures"></div>
+  <div id="sprite-editor" hidden role="dialog" aria-modal="true" aria-label="Détourage du sprite"></div>
+
+  <dialog id="bake-dlg" class="wide-dlg" aria-labelledby="bk-title">
+    <form method="dialog">
+      <h2 id="bk-title">Sprites depuis le modèle 3D — <span id="bk-name"></span></h2>
+      <div class="bk-grid">
+        <label>Style
+          <select id="bk-style"><option value="3d">Rendu 3D</option><option value="anime">Anime (aplats et contours)</option><option value="pixel">Pixel art</option><option value="realiste">Réaliste</option></select>
+        </label>
+        <label class="bk-real bk-check" hidden><input type="checkbox" id="bk-ai"> Finition IA photoréaliste (générateur d'images de ⚙ — une génération payante par vue)</label>
+        <label class="bk-real" hidden>Précision pour l'IA <input id="bk-ai-extra" placeholder="ex. peau mate, tissu en laine"></label>
+        <label>Angles <select id="bk-angles"></select></label>
+        <label class="bk-anime" hidden>Tons d'ombre <select id="bk-tones"><option>2</option><option selected>3</option><option>4</option></select></label>
+        <label class="bk-anime" hidden>Épaisseur du trait (px) <input id="bk-line" type="number" min="0" max="8" value="3"></label>
+        <label class="bk-anime bk-check" hidden><input type="checkbox" id="bk-inner" checked> Traits intérieurs (plis, bras devant le corps)</label>
+        <label class="bk-pixel" hidden>Hauteur en pixels <select id="bk-ph"><option>32</option><option>48</option><option selected>64</option><option>96</option><option>128</option></select></label>
+        <label class="bk-pixel" hidden>Nombre de couleurs <select id="bk-colors"><option>8</option><option>12</option><option selected>16</option><option>24</option><option>32</option></select></label>
+        <label class="bk-pixel" hidden>Contour
+          <select id="bk-pout"><option value="selective" selected>Teinte sombre de la couleur voisine</option><option value="black">Noir</option><option value="none">Aucun</option></select>
+        </label>
+        <label>Hauteur de vue
+          <select id="bk-elev"><option value="0">À hauteur du personnage</option><option value="12">Légèrement au-dessus</option><option value="30">Plongée</option></select>
+        </label>
+        <label>Animation <select id="bk-anim"><option value="">Aucune (pose de base)</option></select></label>
+        <label>Images par animation <input id="bk-frames" type="number" min="1" max="16" value="6"></label>
+        <label>Hauteur des sprites
+          <select id="bk-size"><option>512</option><option selected>768</option><option>1024</option></select>
+        </label>
+        <label class="bk-check"><input type="checkbox" id="bk-replace" checked> Remplacer les vues déjà générées dans ce style</label>
+      </div>
+      <div class="row"><button type="button" id="bk-preview">Aperçu</button><span id="bk-status" class="status" role="status"></span></div>
+      <div id="bk-thumbs"></div>
+      <div class="row end">
+        <button value="cancel">Fermer</button>
+        <button type="button" id="bk-save" class="primary" disabled>Ajouter les sprites</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="sheet-dlg" class="wide-dlg" aria-labelledby="sh-title">
+    <form method="dialog">
+      <h2 id="sh-title">Planche de sprites — <span id="sh-name"></span></h2>
+      <div class="sh-layout">
+        <div class="sh-preview"><canvas id="sh-canvas" role="img" aria-label="Planche importée et sa grille"></canvas></div>
+        <div>
+          <div class="bk-grid">
+            <label>Préréglage <select id="sh-preset"></select></label>
+            <label>Personnage <select id="sh-block"></select></label>
+            <label>Colonnes <input id="sh-cols" type="number" min="1" max="64"></label>
+            <label>Lignes <input id="sh-rows" type="number" min="1" max="64"></label>
+            <label>Blocs (largeur) <input id="sh-bx" type="number" min="1" max="16"></label>
+            <label>Blocs (hauteur) <input id="sh-by" type="number" min="1" max="16"></label>
+            <label>Animation <input id="sh-anim" value="Marche"></label>
+            <label>Ordre des images <input id="sh-order" placeholder="ex. 1,2,1,0 (vide : dans l'ordre)"></label>
+            <label>Image de repos (-1 : aucune) <input id="sh-rest" type="number" min="-1" max="63"></label>
+            <label>Images par seconde <input id="sh-fps" type="number" min="1" max="30"></label>
+            <label>Type
+              <select id="sh-style"><option value="pixel">Pixel art (net)</option><option value="anime">Dessin (aplats)</option><option value="3d">Rendu (éclairé par la scène)</option></select>
+            </label>
+            <label>Agrandir × <input id="sh-scale" type="number" min="1" max="12"></label>
+            <label>Fond
+              <select id="sh-key"><option value="alpha">Déjà transparent</option><option value="corner">Couleur du coin haut-gauche</option></select>
+            </label>
+            <label class="bk-check"><input type="checkbox" id="sh-replace" checked> Remplacer les vues de ce type</label>
+          </div>
+          <h3>Lignes → directions</h3>
+          <div id="sh-rowsmap"></div>
+        </div>
+      </div>
+      <div class="row"><button type="button" id="sh-preview-btn">Aperçu</button><span id="sh-status" class="status" role="status"></span></div>
+      <div id="sh-thumbs"></div>
+      <div class="row end">
+        <button value="cancel">Fermer</button>
+        <button type="button" id="sh-import" class="primary" disabled>Importer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="gen-dlg" class="wide-dlg" aria-labelledby="gen-title">
+    <form method="dialog">
+      <h2 id="gen-title">Générateur de personnage à pièces</h2>
+      <div class="gen-layout">
+        <div>
+          <div class="gen-preview" id="gen-preview" role="img" aria-label="Aperçu animé du personnage dans les 4 directions"></div>
+          <div class="row" style="margin-top:8px">
+            <button type="button" id="gen-random">Aléatoire</button>
+            <a class="btn" id="gen-download" download="personnage.png">Télécharger la planche</a>
+          </div>
+        </div>
+        <div>
+          <label>Nom <input id="gen-name" value="Aventurier"></label>
+          <div id="gen-parts" class="bk-grid"></div>
+          <div id="gen-colors"></div>
+        </div>
+      </div>
+      <div class="row"><span id="gen-status" class="status" role="status"></span></div>
+      <div class="row end">
+        <button value="cancel">Fermer</button>
+        <button type="button" id="gen-save" class="primary">Créer le personnage</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="video-dlg" aria-labelledby="v-title">
+    <form method="dialog">
+      <h2 id="v-title">Vidéo de la scène</h2>
+      <label>Rendu
+        <select id="v-mode">
+          <option value="2d">2D : sprites (pixel, anime, rendu 3D figé), dialogues compris</option>
+          <option value="3d">3D : modèles animés, ombres et relief</option>
+        </select>
+      </label>
+      <label>Mouvement de caméra
+        <select id="v-move">
+          <option value="timeline">Animation de la scène (clés de la timeline)</option>
+          <option value="sweep">Balayage lent (aller-retour, 3D)</option>
+          <option value="orbit">Tour complet (3D)</option>
+          <option value="fixed">Caméra fixe (animations seules)</option>
+        </select>
+      </label>
+      <label>Durée (s) <input id="v-sec" type="number" min="1" max="600" step="0.5" value="6"></label>
+      <p class="muted">Les animations des personnages et les déplacements de la timeline sont joués pendant l'enregistrement. Format WebM, 1280 px de large.</p>
+      <div class="row end">
+        <button value="cancel">Annuler</button>
+        <button id="v-go" value="ok" class="primary">Enregistrer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="lightbox" aria-label="Résultat">
+    <img id="lightbox-img" alt="Rendu de la scène">
+    <video id="lightbox-video" controls loop hidden></video>
+    <div class="row end"><a id="lightbox-dl" class="btn" download>Télécharger</a><button id="lightbox-close">Fermer</button></div>
+  </dialog>
+
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

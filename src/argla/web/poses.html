@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Argla — poses et animations</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+    } }
+  </script>
+</head>
+<body class="page-create">
+  <a class="skip" href="#form">Aller aux réglages de la pose</a>
+  <header>
+    <span class="brand" aria-hidden="true">Argla</span>
+    <nav class="pages" aria-label="Pages d'Argla">
+      <a href="/">Scènes</a>
+      <a href="/creer">Créer un personnage 3D</a>
+      <a href="/poses" aria-current="page">Poses et animations</a>
+      <a href="/aide">Aide et accessibilité</a>
+    </nav>
+  </header>
+  <main class="create">
+    <section id="form" aria-labelledby="k-title" tabindex="-1">
+      <h1 id="k-title" class="page-title">Poses et animations</h1>
+      <p class="muted">Choisissez un os (liste ou clic sur le modèle), tournez-le avec les curseurs ou les anneaux. Chaque modification pose une clé à l'instant affiché ; entre deux clés, le mouvement est interpolé.</p>
+      <div class="row">
+        <label class="grow">Personnage
+          <select id="k-asset"></select>
+        </label>
+      </div>
+      <fieldset>
+        <legend>Animation</legend>
+        <div class="row">
+          <label class="grow">Animation à modifier
+            <select id="k-clip"></select>
+          </label>
+        </div>
+        <div class="row">
+          <label class="grow">Nom
+            <input id="k-name" autocomplete="off" placeholder="ex. Montrer du doigt">
+          </label>
+        </div>
+        <div class="row">
+          <label class="grow">Durée (s) <input id="k-dur" type="number" min="0.1" max="60" step="0.1" value="2"></label>
+          <label><input type="checkbox" id="k-loop" checked> En boucle</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Partir d'une animation existante</legend>
+        <p class="muted">Copie la pose d'une animation (ex. une image de la marche) à l'instant affiché.</p>
+        <div class="row">
+          <label class="grow">Animation <select id="k-src"></select></label>
+          <label class="grow">Instant <input id="k-src-t" type="range" min="0" max="1" step="0.01" value="0" aria-valuetext="0 %"></label>
+        </div>
+        <button type="button" id="k-src-copy">Copier cette pose ici</button>
+      </fieldset>
+      <fieldset>
+        <legend>Postures</legend>
+        <p class="muted">Pose toute faite (ou enregistrée par vous) appliquée à l'instant affiché.</p>
+        <div class="row">
+          <label class="grow">Posture <select id="k-posture"></select></label>
+          <button type="button" id="k-posture-apply">Appliquer</button>
+        </div>
+        <div class="row">
+          <button type="button" id="k-posture-save">Enregistrer la pose actuelle comme posture…</button>
+          <button type="button" id="k-posture-del">Supprimer cette posture</button>
+        </div>
+        <div class="row">
+          <label class="btn">Importer une posture (.json) <input type="file" id="k-posture-file" accept=".json,application/json" class="sr-only"></label>
+          <button type="button" id="k-posture-export">Télécharger la pose (.json)</button>
+        </div>
+      </fieldset>
+      <fieldset id="k-face-box" hidden>
+        <legend>Visage (expressions)</legend>
+        <p class="muted">Les expressions sont animées comme les os : chaque réglage pose une clé.</p>
+        <div id="k-face"></div>
+        <button type="button" id="k-face-reset">Visage neutre</button>
+      </fieldset>
+      <fieldset>
+        <legend>Os</legend>
+        <ul id="k-bones" class="bone-list" aria-label="Os du squelette"></ul>
+      </fieldset>
+      <fieldset id="k-bone-box">
+        <legend id="k-bone-title">Os choisi</legend>
+        <div id="k-sliders"></div>
+        <div class="row">
+          <button type="button" id="k-bone-reset">Remettre cet os</button>
+          <button type="button" id="k-bone-mirror">Copier sur l'autre côté</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Pose entière</legend>
+        <div class="row">
+          <button type="button" id="k-pose-reset">Pose de repos</button>
+          <button type="button" id="k-pose-mirror">Symétrie (gauche ↔ droite)</button>
+        </div>
+      </fieldset>
+    </section>
+
+    <section id="preview" aria-labelledby="kp-title">
+      <h2 id="kp-title" class="sr-only">Aperçu et chronologie</h2>
+      <div id="p-view"></div>
+      <div class="p-bar">
+        <div class="seg" role="group" aria-label="Point de vue">
+          <button type="button" data-az="0" aria-pressed="true">Face</button>
+          <button type="button" data-az="35" aria-pressed="false">3/4</button>
+          <button type="button" data-az="90" aria-pressed="false">Profil</button>
+          <button type="button" data-az="180" aria-pressed="false">Dos</button>
+        </div>
+        <label><input type="checkbox" id="k-gizmo" checked> Anneaux de rotation</label>
+      </div>
+      <div class="k-timeline" role="group" aria-label="Chronologie de l'animation">
+        <button type="button" id="k-play" aria-pressed="false">▶ Lire</button>
+        <button type="button" id="k-prev" aria-label="Clé précédente">◀◆</button>
+        <button type="button" id="k-next" aria-label="Clé suivante">◆▶</button>
+        <label class="grow">Instant <input id="k-time" type="range" min="0" max="2" step="0.01" value="0"></label>
+        <output id="k-time-val" for="k-time">0,00 s</output>
+        <button type="button" id="k-key">◆ Clé ici</button>
+        <button type="button" id="k-unkey">Supprimer la clé</button>
+      </div>
+      <div id="k-track" aria-hidden="true"></div>
+      <div class="p-actions">
+        <button type="button" id="k-save" class="primary">Enregistrer l'animation</button>
+        <button type="button" id="k-delete">Supprimer l'animation</button>
+        <a class="btn" href="/">Retour aux scènes</a>
+      </div>
+      <div id="k-status" class="status" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+  <script type="module" src="/static/poses.js"></script>
+</body>
+</html>

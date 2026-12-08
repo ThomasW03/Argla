@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Argla — aide et accessibilité</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <a class="skip" href="#contenu">Aller au contenu</a>
+  <header>
+    <span class="brand" aria-hidden="true">Argla</span>
+    <nav class="pages" aria-label="Pages d'Argla">
+      <a href="/">Scènes</a>
+      <a href="/creer">Créer un personnage 3D</a>
+      <a href="/poses">Poses et animations</a>
+      <a href="/aide" aria-current="page">Aide et accessibilité</a>
+    </nav>
+  </header>
+  <main id="contenu" class="doc" tabindex="-1">
+    <h1>Aide et accessibilité</h1>
+    <nav aria-label="Sommaire de l'aide">
+      <ul>
+        <li><a href="#prise-en-main">Prise en main</a></li>
+        <li><a href="#styles">Les styles d'image</a></li>
+        <li><a href="#animer">Animer une scène</a></li>
+        <li><a href="#exporter">Exporter (image, vidéo, Ren'Py)</a></li>
+        <li><a href="#clavier">Raccourcis clavier</a></li>
+        <li><a href="#correspondances">Si vous venez de Blender ou de Ren'Py</a></li>
+        <li><a href="#accessibilite">Déclaration d'accessibilité</a></li>
+      </ul>
+    </nav>
+
+    <h2 id="prise-en-main">Prise en main</h2>
+    <ol>
+      <li><strong>Créer les personnages et objets</strong> (colonne « Bibliothèque » de la page Scènes) :
+        <ul>
+          <li>« Personnage 3D » ouvre la page de création : humain réaliste à curseurs (corps, visage, coiffure, peau, tenue), humain stylisé ou dragon, avec aperçu en direct et animations (attente, marche, course, salut).</li>
+          <li>« Personnage à pièces » : personnage pixel façon RPG Maker (4 directions, marche).</li>
+          <li>« Nouvel asset » : une description, puis génération d'un sprite par IA, ou import d'une image, d'une planche de sprites, d'un modèle .glb.</li>
+        </ul>
+      </li>
+      <li><strong>Choisir un décor</strong> : onglet « Décors », générer ou importer une image, « Utiliser comme décor ». « Calculer la profondeur » donne du relief au décor en 3D.</li>
+      <li><strong>Composer</strong> : « Ajouter à la scène » (ou glisser l'asset sur l'image), puis déplacer au sol. La liste « Éléments de la scène » (à droite) permet de sélectionner chaque élément au clavier.</li>
+      <li><strong>Régler la caméra, la lumière, l'atmosphère et le rendu final</strong> dans les panneaux de droite (plans types : plan large, américain, rapproché, plongée…).</li>
+      <li><strong>Animer</strong> avec la timeline sous l'image, ajouter des <strong>répliques</strong>, puis <strong>exporter</strong>.</li>
+    </ol>
+
+    <h2 id="styles">Les styles d'image</h2>
+    <p>Un même personnage 3D peut apparaître dans plusieurs styles : sélectionnez-le, « Sprites depuis la 3D… », choisissez le style, les angles (1, 3, 4 ou 8 directions) et éventuellement une animation (images de marche, de course…).</p>
+    <table>
+      <caption class="sr-only">Styles disponibles</caption>
+      <thead><tr><th scope="col">Style</th><th scope="col">Rendu</th><th scope="col">Usage</th></tr></thead>
+      <tbody>
+        <tr><td>Rendu 3D</td><td>Image ombrée du modèle</td><td>Illustration, scènes en 2D éclairées</td></tr>
+        <tr><td>Anime</td><td>Aplats de couleur et contours</td><td>Visual novel, manga, dessin animé</td></tr>
+        <tr><td>Pixel art</td><td>Petite résolution, palette limitée</td><td>Jeux rétro, RPG Maker</td></tr>
+        <tr><td>Réaliste</td><td>Studio photo (peau, yeux, cheveux), finition IA possible</td><td>Illustration réaliste</td></tr>
+        <tr><td>3D</td><td>Bouton « 3D » au-dessus de l'image : modèles animés, ombres, relief du décor</td><td>Vidéo, plans de caméra libres</td></tr>
+      </tbody>
+    </table>
+    <p>Dans l'inspecteur d'un élément, « Vues et style » choisit quelle série de sprites afficher ; avec « angle et pose automatiques », la rotation choisit la direction et l'animation choisit l'image.</p>
+
+    <h2 id="animer">Animer une scène</h2>
+    <p>La timeline fonctionne comme les images clés de Blender :</p>
+    <ol>
+      <li>Placez l'élément, laissez le curseur de temps à 0 s et cliquez « ◆ Clé sur la sélection » (touche <kbd>K</kbd>).</li>
+      <li>Avancez le curseur de temps (par exemple à 3 s), déplacez l'élément : une nouvelle clé est posée automatiquement.</li>
+      <li>Entre deux clés, position, taille, hauteur et rotation sont interpolées en douceur. Lecture avec ▶ ou <kbd>Espace</kbd>.</li>
+    </ol>
+    <ul>
+      <li><strong>Mouvement</strong> (panneau « Animation » de l'élément) : marche, course, salut… joués pendant la lecture, avec vitesse réglable.</li>
+      <li><strong>Trajectoire</strong> : « s'oriente dans le sens du déplacement » tourne le personnage (et choisit la bonne direction de sprite en 2D) tout seul.</li>
+      <li><strong>Caméra</strong> : « ◆ Clé caméra » mémorise focale, hauteur et horizon, pour des zooms et des mouvements de grue.</li>
+      <li><strong>Répliques</strong> : « 💬 Réplique ici » ou « Faire parler » ; affichage en boîte de visual novel (façon Ren'Py) ou en bulle de bande dessinée, avec effet machine à écrire pendant la lecture.</li>
+      <li><strong>Plans</strong> : « Dupliquer la scène (plan suivant) » crée le plan d'après avec les mêmes éléments, comme un storyboard.</li>
+    </ul>
+
+    <h3>Poses et animations os par os</h3>
+    <p>Page « Poses et animations » (ou « Poses et animations… » dans la fiche d'un personnage 3D) : choisissez un os dans la liste ou cliquez sur le modèle, puis tournez-le avec les trois curseurs (au clavier) ou les anneaux (à la souris). Le bassin se déplace aussi (s'accroupir, sauter). Chaque modification pose une clé à l'instant affiché ; « Copier sur l'autre côté » et « Symétrie » reportent une pose à gauche ou à droite ; « Partir d'une animation existante » reprend une image de la marche, du salut… Enregistrée, l'animation apparaît dans « Mouvement » des scènes, dans les vidéos et dans « Sprites depuis la 3D », et reste dans le fichier .glb (Blender). Elle est conservée si le personnage est modifié dans la page de création.</p>
+
+    <h2 id="exporter">Exporter</h2>
+    <ul>
+      <li><strong>Rendu PNG</strong> : image pleine résolution (2D ou 3D selon la vue). Le format (3:2, 16:9, vertical, carré, cinémascope) se règle dans le panneau « Caméra ».</li>
+      <li><strong>Vidéo…</strong> : WebM de la timeline, en 2D (sprites pixel ou anime, répliques comprises) ou en 3D (modèles animés ; les répliques n'apparaissent pas en 3D).</li>
+      <li><strong>Exporter → Projet Ren'Py</strong> : un dossier <code>game/</code> avec le décor, chaque personnage à sa place et les répliques dans <code>script.rpy</code>. Créez un projet avec le lanceur Ren'Py, copiez-y ce dossier, puis lancez le projet.</li>
+      <li><strong>Exporter → Paquet Argla</strong> : la scène, ses assets, modèles et images, pour archiver ou partager.</li>
+      <li>Chaque personnage 3D est un fichier <code>.glb</code> standard (squelette et animations compris), lisible dans Blender, Godot, Unity ou un site web.</li>
+    </ul>
+
+    <h2 id="clavier">Raccourcis clavier</h2>
+    <table>
+      <caption class="sr-only">Raccourcis de la page Scènes</caption>
+      <thead><tr><th scope="col">Touche</th><th scope="col">Action</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Tab</kbd> / <kbd>Maj</kbd>+<kbd>Tab</kbd></td><td>Passer d'une commande à l'autre (liens d'évitement « Aller à la scène » et « Aller aux réglages » en début de page)</td></tr>
+        <tr><td><kbd>Espace</kbd></td><td>Lire / mettre en pause l'animation (hors champ de saisie et bouton)</td></tr>
+        <tr><td><kbd>K</kbd></td><td>Poser une clé d'animation sur l'élément sélectionné</td></tr>
+        <tr><td><kbd>←</kbd> <kbd>→</kbd></td><td>Déplacer l'élément sélectionné à gauche / à droite</td></tr>
+        <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>L'éloigner / le rapprocher</td></tr>
+        <tr><td><kbd>F</kbd></td><td>Retourner (miroir)</td></tr>
+        <tr><td><kbd>D</kbd></td><td>Dupliquer</td></tr>
+        <tr><td><kbd>Suppr</kbd></td><td>Retirer de la scène</td></tr>
+        <tr><td><kbd>Échap</kbd></td><td>Désélectionner</td></tr>
+        <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Annuler / rétablir</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="correspondances">Si vous venez de Blender ou de Ren'Py</h2>
+    <table>
+      <caption class="sr-only">Équivalences avec Blender et Ren'Py</caption>
+      <thead><tr><th scope="col">Dans Argla</th><th scope="col">Blender</th><th scope="col">Ren'Py</th></tr></thead>
+      <tbody>
+        <tr><td>Éléments de la scène</td><td>Outliner</td><td><code>show</code> (images affichées)</td></tr>
+        <tr><td>Panneaux de réglages</td><td>Propriétés (panneaux repliables)</td><td>—</td></tr>
+        <tr><td>Clé sur la sélection (<kbd>K</kbd>)</td><td>Insérer une image clé (<kbd>I</kbd>), saisie automatique</td><td>ATL (<code>linear</code>, <code>ease</code>)</td></tr>
+        <tr><td>Mouvement (marche, course…)</td><td>Actions / NLA</td><td>Images animées</td></tr>
+        <tr><td>Poses et animations (os par os)</td><td>Mode Pose, anneaux de rotation, insertion de clés</td><td>—</td></tr>
+        <tr><td>Décor</td><td>Image d'arrière-plan de la caméra</td><td><code>scene bg …</code></td></tr>
+        <tr><td>Réplique</td><td>—</td><td><code>e "texte"</code>, <code>Character()</code></td></tr>
+        <tr><td>Tiers, cadre sûr</td><td>Guides de composition de la caméra</td><td>—</td></tr>
+        <tr><td>Rendu PNG / Vidéo</td><td>Rendu image / animation</td><td>—</td></tr>
+      </tbody>
+    </table>
+
+    <h2 id="accessibilite">Déclaration d'accessibilité</h2>
+    <p>Argla vise la conformité à la norme européenne <strong>EN 301 549 v3.2.1</strong>, qui reprend les critères de niveau AA des <strong>WCAG 2.1</strong> (référentiel français : RGAA 4.1).</p>
+    <h3>État de conformité</h3>
+    <p><strong>Partiellement conforme</strong> (auto-évaluation du 7 décembre 2026, sur les pages Scènes, Créer un personnage 3D et Aide).</p>
+    <h3>Ce qui est en place</h3>
+    <ul>
+      <li>Navigation complète au clavier, focus toujours visible, liens d'évitement, ordre de tabulation logique.</li>
+      <li>Structure par titres et régions (bannière, navigation, bibliothèque, vue, réglages), langue de la page déclarée.</li>
+      <li>Toutes les commandes ont un nom accessible ; les curseurs annoncent leur valeur avec l'unité ; les boutons bascule indiquent leur état.</li>
+      <li>Messages d'état annoncés aux lecteurs d'écran (enregistrement, génération, erreurs).</li>
+      <li>Alternative textuelle de l'image de la scène (décor, éléments, lumière), mise à jour à chaque modification.</li>
+      <li>Toute action à la souris a une alternative : liste des éléments, curseurs de placement, touches fléchées, bouton « Ajouter à la scène » au lieu du glisser-déposer.</li>
+      <li>Contrastes d'au moins 4,5:1 pour le texte ; respect du réglage « réduire les animations » du système ; mode contraste élevé de Windows pris en charge ; mise en page en une colonne sur petit écran.</li>
+    </ul>
+    <h3>Contenus non accessibles</h3>
+    <ul>
+      <li>La peinture sur les modèles (éditeur de matériaux) et le détourage des sprites importés demandent un pointeur (souris, stylet, écran tactile).</li>
+      <li>La caméra libre de la vue 3D se pilote à la souris ; le point de vue de la scène reste réglable par les curseurs du panneau « Caméra ».</li>
+      <li>Les images générées par IA n'ont pas de description détaillée au-delà de leur nom et de leur description visuelle.</li>
+      <li>Les vidéos exportées n'ont ni sous-titres ni audiodescription : les répliques sont incrustées dans l'image en 2D, et restent lisibles en texte dans le panneau « Dialogues ».</li>
+    </ul>
+    <h3>Signaler un problème</h3>
+    <p>Si un contenu ou une fonction vous est inaccessible, signalez-le au responsable de cette installation d'Argla en décrivant la page, l'action tentée et votre équipement (navigateur, lecteur d'écran) : une alternative vous sera proposée.</p>
+  </main>
+</body>
+</html>
