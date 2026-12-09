@@ -33,18 +33,24 @@ import { backdropPath } from "./render2d.js";
 const toThree = (x, y, z) => new THREE.Vector3(-x, y, z);
 
 /**
- * Rend un maillage souple (cheveux, cape, écharpe) sensible au vent : ses sommets s'écartent
- * dans le sens du vent, d'autant plus qu'ils sont loin de leur point d'attache (le haut).
+ * Rend un maillage souple (cheveux, cape, écharpe) sensible au vent : chaque sommet tourne autour
+ * du point d'attache (le haut du maillage), d'autant plus qu'il en est loin, comme un tissu qui se
+ * soulève ; un flottement court parcourt le tissu. `souplesse` : 1 pour une cape, moins pour des
+ * cheveux (plus raides, plus courts).
  */
 function windify(mesh) {
   const geo = mesh.geometry;
   geo.computeBoundingBox();
   const { min, max } = geo.boundingBox;
+  const name = `${mesh.name} ${mesh.parent?.name || ""}`;
+  const souplesse = /cape|cloak/i.test(name) ? 1 : /echarpe|écharpe|scarf/i.test(name) ? 0.7 : 0.3;
   const uniforms = {
-    uWind: { value: new THREE.Vector3() }, uWindTime: { value: 0 }, uWindSpeed: { value: 0 },
+    uWindDir: { value: new THREE.Vector3() }, uWindUp: { value: new THREE.Vector3(0, 1, 0) },
+    uWindAngle: { value: 0 }, uWindTime: { value: 0 }, uWindSpeed: { value: 0 },
     uTop: { value: max.y }, uSpan: { value: Math.max(1e-3, max.y - min.y) },
   };
   mesh.userData.wind = uniforms;
+  mesh.userData.windSouplesse = souplesse;
   const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   const out = mats.map((m) => {
     const c = m.clone();
@@ -52,15 +58,19 @@ function windify(mesh) {
     c.onBeforeCompile = (shader, renderer) => {
       prev?.call(c, shader, renderer); // garder les retouches déjà posées (peau, peinture…)
       Object.assign(shader.uniforms, uniforms);
-      shader.vertexShader = `uniform vec3 uWind; uniform float uWindTime; uniform float uWindSpeed; uniform float uTop; uniform float uSpan;
+      shader.vertexShader = `uniform vec3 uWindDir; uniform vec3 uWindUp; uniform float uWindAngle; uniform float uWindTime; uniform float uWindSpeed; uniform float uTop; uniform float uSpan;
 ${shader.vertexShader}`
         .replace("#include <skinning_vertex>", `#include <skinning_vertex>
-        {
-          float wk = clamp((uTop - position.y) / uSpan, 0.0, 1.0);
-          wk = wk * wk * (3.0 - 2.0 * wk);
-          float ph = uWindTime * (2.2 + uWindSpeed * 0.12) + position.y * 14.0 + position.x * 9.0;
-          float sway = 0.65 + 0.35 * sin(ph) + 0.15 * sin(ph * 2.3 + 1.7);
-          transformed += uWind * wk * sway;
+        if (uWindAngle > 0.0) {
+          float L = max(0.0, uTop - position.y);              // distance au point d'attache
+          float k = clamp(L / uSpan, 0.0, 1.0);
+          float ph = uWindTime * (1.6 + uWindSpeed * 0.15);
+          float gust = 0.75 + 0.18 * sin(ph + position.x * 3.0) + 0.07 * sin(ph * 2.7 + 1.3);
+          float th = uWindAngle * gust * (0.35 + 0.65 * k);   // le bas du tissu se soulève plus
+          transformed += uWindDir * sin(th) * L + uWindUp * (1.0 - cos(th)) * L;
+          // flottement : une onde qui court le long du tissu, perpendiculaire au vent
+          vec3 side = normalize(cross(uWindUp, uWindDir) + vec3(1e-4));
+          transformed += side * sin(ph * 4.0 - L * 9.0 + position.x * 6.0) * 0.035 * L * min(1.0, uWindSpeed / 12.0);
         }`);
     };
     c.customProgramCacheKey = () => `wind-${prevKey || ""}`;
@@ -866,17 +876,27 @@ export class Renderer3D {
     const world = toThree(w.x || 0, 0, w.z || 0);
     const speed = world.length();
     const time = performance.now() / 1000;
-    const inv = new THREE.Matrix4(), dir = new THREE.Vector3();
+    const inv = new THREE.Matrix4(), up = new THREE.Vector3();
     for (const o of this.entities.values()) for (const mesh of o.windMeshes || []) {
       const u = mesh.userData.wind;
       if (!u) continue;
       u.uWindTime.value = time;
-      if (speed < 0.05) { u.uWind.value.set(0, 0, 0); continue; }
-      inv.copy(mesh.matrixWorld).invert();
-      dir.copy(world).normalize().transformDirection(inv); // direction dans le repère du maillage
-      // amplitude en unités du maillage : quelques centimètres, plus avec un vent fort
-      u.uWind.value.copy(dir).multiplyScalar(Math.min(0.09, 0.004 * speed + 0.004 * Math.sqrt(speed)));
       u.uWindSpeed.value = speed;
+      if (speed < 0.05) { u.uWindAngle.value = 0; continue; }
+      inv.copy(mesh.matrixWorld).invert();
+      u.uWindDir.value.copy(world).normalize().transformDirection(inv); // directions dans le repère du maillage
+      u.uWindUp.value.copy(up.set(0, 1, 0)).transformDirection(inv);
+      // angle de soulèvement : ~20° à 5 m/s, ~60° à 15 m/s, plafonné à 80° (cape)
+      let angle = Math.min(1.4, 0.075 * speed) * mesh.userData.windSouplesse;
+      // une cape ou une écharpe ne traverse pas le corps : vent dans le dos (vers l'avant du
+      // personnage, +Z du modèle) = le tissu reste plaqué, il ne garde que l'écart sur le côté
+      const d = u.uWindDir.value;
+      if (mesh.userData.windSouplesse >= 0.7 && d.z > 0) {
+        angle *= 1 - 0.85 * d.z;
+        d.z = 0;
+        if (d.lengthSq() > 1e-4) d.normalize(); else angle = 0;
+      }
+      u.uWindAngle.value = angle;
     }
   }
 
