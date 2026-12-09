@@ -516,3 +516,31 @@ def test_analyze_character_sanitizes_ai_answer(tmp_path: Path):
     r = client.post("/api/analyze-character", content=png.getvalue())
     assert r.status_code == 400 and "pipette" in r.json()["detail"]
     assert client.post("/api/analyze-character", content=b"texte").status_code == 400
+
+
+def test_physics_bake_writes_keys():
+    """Chute, rebond, explosion et obstacle fixe : la simulation pose des clés plausibles."""
+    script = """
+    import { simulate, bake, newForce } from './engine/physics.js';
+    const scene = { entities: [
+      { key: 'chute', x: 0, z: 5, height: 1.7, lift: 3, rotation: 0, physics: { mode: 'dynamique', mass: 70, bounce: 0.3 } },
+      { key: 'mur', x: 2, z: 5, height: 3, lift: 0, physics: { mode: 'fixe' } },
+      { key: 'balle', x: 0.5, z: 8, height: 0.3, lift: 0, rotation: 0, physics: { mode: 'dynamique', mass: 1, vx: 6 } },
+      { key: 'decor', x: -3, z: 5, height: 1 },
+    ], forces: { items: [ newForce('explosion', { x: -1, z: 5 }, 2) ] } };
+    const res = simulate(scene, { from: 0, to: 4 });
+    if (Object.keys(res).sort().join() !== 'balle,chute') throw new Error('corps : ' + Object.keys(res));
+    const chute = res.chute;
+    const atOne = chute.find((k) => k.t >= 1);
+    if (!(atOne.lift < 0.5)) throw new Error('pas tombé : ' + atOne.lift);
+    if (chute.some((k) => k.lift < -1e-6)) throw new Error('sous le sol');
+    const after = chute.find((k) => k.t >= 2.3);
+    if (!(after.x > 0.2 && after.lift > 0)) throw new Error('explosion sans effet : ' + JSON.stringify(after));
+    // la balle lancée vers le mur (x = 2) ne le traverse pas
+    if (res.balle.some((k) => k.x > 2 - 0.66 + 0.05 && Math.abs(k.z - 5) < 0.7)) throw new Error('mur traversé');
+    const n = bake(scene, { from: 0, to: 4 });
+    if (n !== 2 || !scene.entities[0].keys.length || scene.entities[3].keys) throw new Error('cuisson');
+    console.log('ok');
+    """
+    out = subprocess.run(["node", "--input-type=module", "-e", script], cwd=WEB, capture_output=True, text=True)
+    assert out.stdout.strip() == "ok", out.stderr + out.stdout

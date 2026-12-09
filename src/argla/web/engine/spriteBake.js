@@ -38,7 +38,13 @@ export async function loadAssetModel(asset, resolveUrl) {
     const a = await loader.loadAsync(resolveUrl(path));
     for (const c of a.animations) { const k = c.clone(); k.name = name; clips.push(k); }
   }
-  return { object, clips: Object.fromEntries(clips.map((c) => [c.name, c])) };
+  // expressions du visage disponibles (formes « expr_* » des humains réalistes)
+  const exprs = {};
+  object.traverse((o) => {
+    if (o.userData?.expressions) Object.assign(exprs, o.userData.expressions);
+    if (o.isMesh && o.morphTargetDictionary) for (const k of Object.keys(o.morphTargetDictionary)) if (k.startsWith("expr_") && !exprs[k]) exprs[k] = k.slice(5);
+  });
+  return { object, clips: Object.fromEntries(clips.map((c) => [c.name, c])), exprs };
 }
 
 /**
@@ -46,7 +52,7 @@ export async function loadAssetModel(asset, resolveUrl) {
  * Le cadrage est le même pour toutes les vues (même échelle), calculé sur toutes les poses.
  */
 export async function bakeSprites(model, {
-  angles = [0], elevation = 0, height = 768, anim = null, frames = 1,
+  angles = [0], elevation = 0, height = 768, anim = null, frames = 1, expression = null, expressionAmount = 1,
   style = "3d", tones = 3, line = 2, innerLines = true, pixelHeight = 64, colors = 16, pixelOutline = "selective",
 } = {}) {
   const { object, clips } = model;
@@ -96,6 +102,11 @@ export async function bakeSprites(model, {
   pivot.add(object);
   scene.add(pivot);
 
+  // expression de base du visage (une animation qui anime le visage la remplace)
+  object.traverse((o) => {
+    if (!o.isMesh || !o.morphTargetDictionary) return;
+    for (const [k, i] of Object.entries(o.morphTargetDictionary)) if (k.startsWith("expr_")) o.morphTargetInfluences[i] = k === expression ? expressionAmount : 0;
+  });
   const clip = anim && clips[anim];
   const mixer = clip ? new THREE.AnimationMixer(object) : null;
   if (mixer) mixer.clipAction(clip).play();

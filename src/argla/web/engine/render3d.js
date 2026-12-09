@@ -27,9 +27,48 @@ import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { enhanceHuman } from "./photoreal.js";
+import { EXPRESSIONS } from "./procedural/expressions.js";
 import { backdropPath } from "./render2d.js";
 
 const toThree = (x, y, z) => new THREE.Vector3(-x, y, z);
+
+/**
+ * Rend un maillage souple (cheveux, cape, écharpe) sensible au vent : ses sommets s'écartent
+ * dans le sens du vent, d'autant plus qu'ils sont loin de leur point d'attache (le haut).
+ */
+function windify(mesh) {
+  const geo = mesh.geometry;
+  geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox;
+  const uniforms = {
+    uWind: { value: new THREE.Vector3() }, uWindTime: { value: 0 }, uWindSpeed: { value: 0 },
+    uTop: { value: max.y }, uSpan: { value: Math.max(1e-3, max.y - min.y) },
+  };
+  mesh.userData.wind = uniforms;
+  const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+  const out = mats.map((m) => {
+    const c = m.clone();
+    const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey?.();
+    c.onBeforeCompile = (shader, renderer) => {
+      prev?.call(c, shader, renderer); // garder les retouches déjà posées (peau, peinture…)
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = `uniform vec3 uWind; uniform float uWindTime; uniform float uWindSpeed; uniform float uTop; uniform float uSpan;
+${shader.vertexShader}`
+        .replace("#include <skinning_vertex>", `#include <skinning_vertex>
+        {
+          float wk = clamp((uTop - position.y) / uSpan, 0.0, 1.0);
+          wk = wk * wk * (3.0 - 2.0 * wk);
+          float ph = uWindTime * (2.2 + uWindSpeed * 0.12) + position.y * 14.0 + position.x * 9.0;
+          float sway = 0.65 + 0.35 * sin(ph) + 0.15 * sin(ph * 2.3 + 1.7);
+          transformed += uWind * wk * sway;
+        }`);
+    };
+    c.customProgramCacheKey = () => `wind-${prevKey || ""}`;
+    return c;
+  });
+  mesh.material = Array.isArray(mesh.material) ? out : out[0];
+  return mesh;
+}
 const MODES = { "soft-light": 1, screen: 2, multiply: 3 };
 const GRADE_LAYERS = {
   neutre: [],
@@ -651,6 +690,18 @@ export class Renderer3D {
           obj.mixer = new THREE.AnimationMixer(m);
           obj.clips = Object.fromEntries(clips.map((c) => [c.name, c]));
         }
+        // expressions du visage (formes « expr_* ») et éléments souples qui ondulent au vent
+        obj.exprMeshes = [];
+        obj.windMeshes = [];
+        let labels = {};
+        m.traverse((o) => {
+          if (o.userData?.expressions) labels = { ...labels, ...o.userData.expressions };
+          if (!o.isMesh) return;
+          if (o.morphTargetDictionary && Object.keys(o.morphTargetDictionary).some((k) => k.startsWith("expr_"))) obj.exprMeshes.push(o);
+          if (/cheveux|cape|echarpe|écharpe|hair|cloak|scarf/i.test(`${o.name} ${o.parent?.name || ""}`)) obj.windMeshes.push(windify(o));
+        });
+        const exprs = [...new Set(obj.exprMeshes.flatMap((o) => Object.keys(o.morphTargetDictionary).filter((k) => k.startsWith("expr_"))))];
+        obj.exprs = Object.fromEntries(exprs.map((k) => [k, labels[k] || EXPRESSIONS[k.slice(5)]?.label || k.slice(5)]));
         return obj;
       }
     }
@@ -680,6 +731,11 @@ export class Renderer3D {
     return obj;
   }
 
+  /** Expressions du visage disponibles pour une entité : { expr_x: libellé }. */
+  exprsOf(key) {
+    return this.entities.get(key)?.exprs || {};
+  }
+
   /** Durées des animations disponibles pour une entité (pour l'éditeur). */
   clipsOf(key) {
     const obj = this.entities.get(key);
@@ -687,6 +743,12 @@ export class Renderer3D {
   }
 
   applyPose(e, obj) {
+    // expression de base (une animation qui anime le visage la remplace pendant qu'elle joue)
+    for (const mesh of obj.exprMeshes || []) {
+      for (const [k, i] of Object.entries(mesh.morphTargetDictionary)) {
+        if (k.startsWith("expr_")) mesh.morphTargetInfluences[i] = k === e.expression ? +(e.expressionAmount ?? 1) : 0;
+      }
+    }
     if (!obj.mixer) return;
     const name = e.animation && obj.clips[e.animation] ? e.animation : null;
     if (obj.playing !== name) {
@@ -784,9 +846,38 @@ export class Renderer3D {
       for (const o of this.entities.values()) if (o.mixer && o.playing) { o.mixer.update(dt); any = true; }
       if (any) this.dirty = true;
     }
+    if (this.windActive()) this.dirty = true;
     if (!this.dirty || !this.scene || !this.visible || this.recording) return;
     this.dirty = false;
     this.renderFrame();
+  }
+
+  /** Vrai si du vent souffle sur des éléments souples (il faut alors redessiner en continu). */
+  windActive() {
+    const w = this.scene?.forces?.wind;
+    if (!w || Math.hypot(w.x || 0, w.z || 0) < 0.05) return false;
+    for (const o of this.entities.values()) if (o.windMeshes?.length) return true;
+    return false;
+  }
+
+  /** Vent de la scène dans le repère de chaque maillage souple (ondulation dans le shader). */
+  updateWind() {
+    const w = this.scene?.forces?.wind || {};
+    const world = toThree(w.x || 0, 0, w.z || 0);
+    const speed = world.length();
+    const time = performance.now() / 1000;
+    const inv = new THREE.Matrix4(), dir = new THREE.Vector3();
+    for (const o of this.entities.values()) for (const mesh of o.windMeshes || []) {
+      const u = mesh.userData.wind;
+      if (!u) continue;
+      u.uWindTime.value = time;
+      if (speed < 0.05) { u.uWind.value.set(0, 0, 0); continue; }
+      inv.copy(mesh.matrixWorld).invert();
+      dir.copy(world).normalize().transformDirection(inv); // direction dans le repère du maillage
+      // amplitude en unités du maillage : quelques centimètres, plus avec un vent fort
+      u.uWind.value.copy(dir).multiplyScalar(Math.min(0.09, 0.004 * speed + 0.004 * Math.sqrt(speed)));
+      u.uWindSpeed.value = speed;
+    }
   }
 
   renderFrame() {
@@ -802,6 +893,7 @@ export class Renderer3D {
       this.orientCaster(obj, e);
     }
     this.updateSelection();
+    this.updateWind();
     this.grade.uniforms.uTime.value = (this.grade.uniforms.uTime.value + 0.37) % 100;
     this.composer.render();
   }

@@ -20,7 +20,7 @@ Pour générer de vrais assets : ⚙ → OpenAI ou Gemini, et la clé dans `.env
 |---|---|
 | `/` **Scènes** | Bibliothèque (personnages, objets, décors), vue 2D/3D, timeline, réglages de la scène ou de l'élément choisi |
 | `/creer` **Créer un personnage 3D** | Humain réaliste (MakeHuman), humain stylisé ou dragon : formulaire à gauche, aperçu 3D en direct (vues, cadrage, animations) à droite ; `?asset=<id>` pour modifier |
-| `/poses` **Poses et animations** | Animer un personnage 3D os par os (façon mode Pose de Blender) : curseurs ou anneaux de rotation, bassin déplaçable, clés interpolées, miroir et symétrie, reprise d'une image d'une animation existante ; enregistré dans le `.glb` et dans `custom_clips` (réappliqué si le personnage est reconstruit). Code : `web/poses.js`, `web/engine/poseClips.js` |
+| `/poses` **Poses et animations** | Animer un personnage 3D os par os (façon mode Pose de Blender) : curseurs ou anneaux de rotation, bassin déplaçable, clés interpolées, miroir et symétrie, reprise d'une image d'une animation existante, expressions du visage animées (pistes de formes `expr_*`), postures prêtes à l'emploi ou de la bibliothèque (import / export JSON) ; enregistré dans le `.glb` et dans `custom_clips` (réappliqué si le personnage est reconstruit). Code : `web/poses.js`, `web/engine/poseClips.js`, `web/engine/postures.js` |
 | `/aide` **Aide et accessibilité** | Prise en main, styles, animation, exports, raccourcis, équivalences Blender / Ren'Py, déclaration d'accessibilité |
 
 ## Animer et faire parler
@@ -41,6 +41,29 @@ Pour générer de vrais assets : ⚙ → OpenAI ou Gemini, et la clé dans `.env
   un balayage, un tour ou une caméra fixe.
 - **Export Ren'Py** (Exporter → Projet Ren'Py) : `game/script.rpy` + `game/images/` (décor
   sans personnages, un sprite par personnage placé par `Transform`, `define Character`, répliques).
+
+## Personnaliser un personnage
+
+- **Garde-robe** (`web/engine/procedural/wardrobe.js`) : 14 motifs procéduraux (ou une image
+  importée), 11 matières physiques (coton, laine, soie, velours, jean, cuir, métal, or, verre…),
+  deux couleurs par pièce. **Calques** empilables (`LAYER_TYPES` dans `realhuman.js`) : vestes,
+  manteau, cape, écharpe, gants, bottes, plastron, épaulières, chapeaux, lunettes, sac… et
+  accessoires `.glb` importés (rigides sous un os, ou liés au squelette par nom d'os).
+- **Expressions** (`web/engine/procedural/expressions.js`) : formes `expr_*` rangées dans le
+  `.glb`, construites à partir des cibles MakeHuman du visage, des paupières et de la mâchoire
+  (procédurales) et des `.target` importées ; expressions personnalisées.
+- **Bibliothèque** (`data/library/<type>/`, API `/api/library/{type}`) : motifs, accessoires,
+  formes `.target`, expressions, postures, fiches de personnage (JSON).
+- **Depuis une image** : pipettes de couleurs ; analyse IA facultative (`POST /api/analyze-character`,
+  traits généraux seulement, jamais d'identification).
+
+## Physique et forces
+
+`web/engine/physics.js` : corps dynamiques ou fixes (masse, rebond, frottement, largeur, élan),
+gravité, résistance de l'air, vent avec rafales, explosions, poussées, attracteurs / répulseurs,
+tourbillons, rafales locales ; collisions entre éléments et avec le sol. « Simuler et poser les
+clés » cuit le résultat en clés de timeline (interpolation linéaire, immobilités allégées). Le
+vent fait onduler cheveux, capes et écharpes dans le rendu 3D (déformation dans le shader).
 
 ## Accessibilité
 
@@ -189,6 +212,10 @@ Argla `.zip` (`scene.json` + assets + images) ou projet **Ren'Py**.
 | `src/argla/web/creer.js` | Page de création de personnages 3D |
 | `src/argla/web/engine/timeline.js` | Images clés, interpolation, temps de la scène |
 | `src/argla/web/engine/dialogue.js` | Boîte de dialogue et bulles |
+| `src/argla/web/engine/physics.js` | Physique et forces, cuisson en clés |
+| `src/argla/web/engine/postures.js` | Postures prêtes à l'emploi |
+| `src/argla/web/engine/poseClips.js` | Animations faites à la main (os + expressions) |
+| `src/argla/web/creerExtras.js` | Calques, expressions, imports, fiches, personnage depuis une image |
 | `src/argla/web/aide.html` | Aide, raccourcis, déclaration d'accessibilité |
 | `src/argla/imagegen.py` | Sprites détourés, décors, passe IA |
 | `src/argla/model3d.py` | Modèles 3D : Meshy (image → 3D, squelette), découpe papier |

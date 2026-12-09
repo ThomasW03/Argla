@@ -3,6 +3,7 @@
 import { normalize, applyPreset, camera, LIGHT_PRESETS, GRADES } from "./engine/scene.js";
 import { Renderer2D } from "./engine/render2d.js";
 import * as TL from "./engine/timeline.js";
+import * as PH from "./engine/physics.js";
 import { drawDialogue, DIALOGUE_STYLES } from "./engine/dialogue.js";
 
 const $ = (s) => document.querySelector(s);
@@ -596,6 +597,9 @@ async function openBake(assetId) {
     bake.model = await bake.lib.loadAssetModel(a, fileUrl);
     const anims = Object.keys(bake.model.clips);
     $("#bk-anim").innerHTML = `<option value="">Aucune (pose de base)</option>` + anims.map((n) => `<option>${esc(n)}</option>`).join("");
+    const exprs = bake.model.exprs || {};
+    $("#bk-expr").innerHTML = `<option value="">Neutre</option>` + Object.entries(exprs).map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("");
+    $("#bk-expr-wrap").hidden = !Object.keys(exprs).length;
     $("#bk-status").textContent = anims.length ? "" : "Ce modèle n'a pas d'animation : seules les vues de la pose de base sont possibles.";
   } catch (err) {
     $("#bk-status").textContent = `Modèle illisible : ${err.message}`;
@@ -621,6 +625,7 @@ $("#bk-preview").addEventListener("click", async (ev) => {
       elevation: +$("#bk-elev").value,
       height: +$("#bk-size").value,
       anim: $("#bk-anim").value || null,
+      expression: $("#bk-expr").value || null,
       frames: Math.max(1, Math.min(16, +$("#bk-frames").value || 1)),
       style: $("#bk-style").value,
       tones: +$("#bk-tones").value,
@@ -675,7 +680,7 @@ $("#bk-save").addEventListener("click", async (ev) => {
     let n = 0;
     for (const v of bake.views) {
       $("#bk-status").textContent = `Envoi ${++n}/${bake.views.length}…`;
-      const q = new URLSearchParams({ keep: "true", source: "vues 3D", angle: v.angle, pose: v.label, expression: "neutre", style: v.style });
+      const q = new URLSearchParams({ keep: "true", source: "vues 3D", angle: v.angle, pose: v.label, expression: $("#bk-expr").selectedOptions[0]?.value ? $("#bk-expr").selectedOptions[0].textContent.toLowerCase() : "neutre", style: v.style });
       if (v.anim) { q.set("anim", v.anim); q.set("frame", v.frame); q.set("frames", v.frames); q.set("duration", bake.model.clips[v.anim].duration); }
       const res = await fetch(`/api/assets/${encodeURIComponent(id)}/sprites/upload?${q}`, { method: "POST", body: v.blob });
       if (!res.ok) throw new Error((await res.json()).detail);
@@ -1095,13 +1100,96 @@ function animControls(e, a) {
   const viewAnims = [...new Set((a?.sprites || []).map((s) => s.anim).filter(Boolean))];
   const names = Object.keys(clips).length ? Object.keys(clips) : [...new Set([...Object.keys(a?.clips || {}), ...Object.keys(a?.animations || {}), ...viewAnims])];
   const keys = e.keys?.length || 0;
-  return `
+  const exprs = r3 ? r3.exprsOf(e.key) : {};
+  const exprHtml = Object.keys(exprs).length
+    ? `<label class="field wide"><span>Expression</span><select id="e-expr"><option value="">neutre</option>${Object.entries(exprs).map(([k, l]) => `<option value="${esc(k)}" ${k === e.expression ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+      ${e.expression ? slider("entity", "expressionAmount", "Intensité", 0, 1, 0.05) : ""}`
+    : "";
+  return `${exprHtml}
     ${names.length ? `<label class="field wide"><span>Mouvement</span><select id="e-anim"><option value="">aucun (pose de base)</option>${names.map((n) => `<option ${n === e.animation ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
       ${e.animation ? slider("entity", "animTime", "Départ", 0, ((clips[e.animation] || a?.clips?.[e.animation] || (a?.sprites || []).find((s) => s.anim === e.animation)?.duration || 2)).toFixed(2), 0.01)
         + slider("entity", "animSpeed", "Vitesse", 0, 3, 0.05) : ""}` : `<p class="muted">Pas de mouvement pour cet asset (créez des sprites animés ou un modèle 3D animé).</p>`}
     <label class="field wide"><span>Trajectoire</span><span><input type="checkbox" id="e-follow" ${e.followPath ? "checked" : ""}> s'oriente dans le sens du déplacement</span></label>
     <p class="muted">${keys ? `${keys} clé(s) d'animation : modifier l'élément à un autre instant de la timeline ajoute une clé.` : "Pour le déplacer dans le temps : placez-le, « ◆ Clé sur la sélection », avancez la timeline, déplacez-le."}</p>
     ${keys ? `<div class="actions"><button id="e-clearkeys" class="danger">Effacer ses ${keys} clés</button></div>` : ""}`;
+}
+
+// ------------------------------------------------------------ physique et forces
+function physicsControls(e) {
+  const b = e.physics || PH.BODY_DEFAULTS;
+  const mode = b.mode || "aucune";
+  return `<label class="field wide"><span>Corps</span><select id="e-phys">${[["aucune", "aucun (non simulé)"], ["dynamique", "dynamique (tombe, rebondit, est poussé)"], ["fixe", "fixe (obstacle)"]].map(([v, l]) => `<option value="${v}" ${v === mode ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    ${mode === "aucune" ? `<p class="muted">Rendez l'élément dynamique pour qu'il subisse la gravité, le vent et les forces de la scène.</p>` : `
+      ${slider("entity.physics", "width", "Largeur (× taille)", 0.05, 1, 0.01)}
+      ${mode === "dynamique" ? `
+        ${slider("entity.physics", "mass", "Masse", 0.1, 500, 0.1, "kg")}
+        ${slider("entity.physics", "bounce", "Rebond", 0, 1, 0.01)}
+        ${slider("entity.physics", "friction", "Frottement", 0, 1.5, 0.01)}
+        ${slider("entity.physics", "vx", "Élan gauche / droite", -15, 15, 0.1, "m/s")}
+        ${slider("entity.physics", "vz", "Élan en profondeur", -15, 15, 0.1, "m/s")}
+        ${slider("entity.physics", "vy", "Élan vers le haut", -15, 15, 0.1, "m/s")}
+        ${slider("entity.physics", "spin", "Rotation", -720, 720, 5, "°/s")}
+        <div class="actions"><button id="e-push">+ Poussée sur cet élément</button></div>` : ""}
+      <p class="muted">Simulez dans « Physique et forces » (réglages de la scène) : le mouvement devient des clés.</p>`}`;
+}
+
+function forcesPanel(s) {
+  const F = PH.forcesOf(s);
+  const names = entityNames();
+  const tl = TL.timelineOf(s);
+  const num = (i, k, label, step = 0.1, min = "") => `<label>${label} <input type="number" step="${step}" ${min !== "" ? `min="${min}"` : ""} data-force="${i}" data-k="${k}" value="${F.items[i][k] ?? 0}"></label>`;
+  const items = F.items.map((f, i) => `<div class="line-item force-item" role="group" aria-label="Force ${i + 1} : ${esc(PH.FORCE_TYPES[f.type]?.label || f.type)}">
+      <b>${esc(PH.FORCE_TYPES[f.type]?.label || f.type)}</b>
+      <button data-force-del="${i}" aria-label="Supprimer la force ${i + 1}" title="Supprimer">✕</button>
+      ${num(i, "t", "Instant (s)", 0.05, 0)}
+      ${PH.FORCE_TYPES[f.type]?.instant ? "" : num(i, "d", "Durée (s)", 0.1, 0)}
+      ${f.type === "poussee" ? `<label>Élément <select data-force="${i}" data-k="target"><option value="">tous dans le rayon</option>${s.entities.map((e) => `<option value="${esc(e.key)}" ${e.key === f.target ? "selected" : ""}>${esc(names[e.key])}</option>`).join("")}</select></label>
+        ${num(i, "dx", "Vers la droite")}${num(i, "dy", "Vers le haut")}${num(i, "dz", "En profondeur")}` : ""}
+      ${f.type === "rafale" ? `${num(i, "dx", "Direction x")}${num(i, "dz", "Direction z")}` : ""}
+      ${f.type !== "poussee" || !f.target ? `${num(i, "x", "Position x")}${num(i, "z", "Profondeur")}${f.type === "poussee" || f.type === "rafale" ? "" : num(i, "lift", "Hauteur", 0.1, 0)}${num(i, "radius", "Rayon (m)", 0.1, 0)}` : ""}
+      ${num(i, "strength", f.type === "poussee" ? "Multiplicateur" : "Force", 0.5)}
+    </div>`).join("");
+  return `${slider("forces", "gravity", "Gravité", 0, 30, 0.01, "m/s²")}
+    ${slider("forces", "drag", "Résistance de l'air", 0, 3, 0.01)}
+    ${slider("forces.wind", "x", "Vent gauche / droite", -25, 25, 0.1, "m/s")}
+    ${slider("forces.wind", "z", "Vent en profondeur", -25, 25, 0.1, "m/s")}
+    ${slider("forces.wind", "gust", "Rafales", 0, 1, 0.01)}
+    <p class="muted">Le vent fait aussi onduler cheveux, capes et écharpes des modèles 3D.</p>
+    <div class="lines">${items}</div>
+    <div class="actions"><label class="sr-only" for="s-force-type">Type de force</label><select id="s-force-type">${Object.entries(PH.FORCE_TYPES).map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join("")}</select><button id="s-force-add">+ Force à l'instant courant</button></div>
+    <div class="actions">
+      <label>Simuler pendant (s) <input type="number" id="s-sim-dur" min="0.2" max="120" step="0.1" value="${Math.max(0.5, +(tl.duration - state.time).toFixed(1))}"></label>
+      <button id="s-simulate" class="primary">Simuler et poser les clés</button>
+    </div>
+    <p class="muted">${s.entities.filter((e) => e.physics?.mode === "dynamique").length} élément(s) dynamique(s). La simulation part de l'instant courant et remplace leurs clés sur cette durée (Ctrl+Z pour annuler).</p>`;
+}
+
+function bindForces(s) {
+  const F = PH.forcesOf(s);
+  $("#inspector").querySelectorAll("[data-force]").forEach((el) => el.addEventListener("change", () => {
+    const f = F.items[+el.dataset.force];
+    f[el.dataset.k] = el.dataset.k === "target" ? el.value || null : +el.value || 0;
+    changed({ inspector: el.dataset.k === "target" });
+  }));
+  $("#inspector").querySelectorAll("[data-force-del]").forEach((b) => b.addEventListener("click", () => { F.items.splice(+b.dataset.forceDel, 1); changed({ inspector: true }); }));
+  $("#s-force-add").addEventListener("click", () => {
+    const sel = state.selected && entity(state.selected);
+    const center = sel || { x: 0, z: Math.max(2, s.camera?.focus || 6) };
+    F.items.push(PH.newForce($("#s-force-type").value, center, state.time));
+    changed({ inspector: true });
+  });
+  $("#s-simulate").addEventListener("click", () => {
+    if (!s.entities.some((e) => e.physics?.mode === "dynamique")) { status("Aucun élément dynamique : sélectionnez un élément, panneau « Physique », corps « dynamique ».", true); return; }
+    const from = state.time, to = from + Math.max(0.2, +$("#s-sim-dur").value || 2);
+    TL.applyTime(s, from);
+    const n = PH.bake(s, { from, to });
+    const tl = TL.timelineOf(s);
+    if (to > tl.duration) tl.duration = +to.toFixed(2);
+    TL.applyTime(s, state.time);
+    changed({ inspector: true });
+    renderTrack();
+    status(`Simulation : ${n} élément(s) animé(s) de ${from.toFixed(2)} à ${to.toFixed(2)} s. Lisez la timeline pour voir le résultat.`);
+  });
 }
 
 // Champ réglable : [chemin, libellé, min, max, pas, unité]
@@ -1118,8 +1206,11 @@ function target(objPath) {
     if (e && e.rotation === undefined) e.rotation = 0;
     if (e && e.animTime === undefined) e.animTime = 0;
     if (e && e.animSpeed === undefined) e.animSpeed = 1;
+    if (e && e.expressionAmount === undefined) e.expressionAmount = 1;
     return e;
   }
+  if (objPath === "entity.physics") return PH.bodyOf(entity(state.selected));
+  if (objPath.startsWith("force.")) return PH.forcesOf(state.scene).items[+objPath.slice(6)];
   return objPath.split(".").reduce((o, k) => o[k], state.scene);
 }
 
@@ -1173,12 +1264,16 @@ function renderInspector() {
       ${hasViews ? panel("vues", "Vues et style", `<label class="field wide"><span>Vues 3D</span><span><input type="checkbox" id="e-auto" ${e.autoAngle ? "checked" : ""}> angle et pose automatiques en 2D</span></label>
         ${(() => { const st = [...new Set(a.sprites.filter((sp) => sp.angle != null).map((sp) => sp.style || "3d"))]; return st.length > 1 ? `<label class="field wide"><span>Style</span><select id="e-vstyle">${st.map((x) => `<option value="${x}" ${x === (e.viewStyle || st[0]) ? "selected" : ""}>${{ "3d": "Rendu 3D", anime: "Anime", pixel: "Pixel art", realiste: "Réaliste" }[x] || x}</option>`).join("")}</select></label>` : ""; })()}`) : ""}
       ${panel("anim", "Animation", animControls(e, a))}
+      ${panel("physique", "Physique", physicsControls(e))}
       <div class="actions"><button id="e-dup">Dupliquer (D)</button><button id="e-front">Rapprocher</button><button id="e-say">💬 Faire parler</button><button id="e-del" class="danger">Retirer (Suppr)</button></div>`;
     $("#e-auto")?.addEventListener("change", (ev) => { e.autoAngle = ev.target.checked; changed({ images: true }); });
     $("#e-vstyle")?.addEventListener("change", (ev) => { e.viewStyle = ev.target.value; changed({ images: true }); });
     $("#e-anim")?.addEventListener("change", (ev) => { e.animation = ev.target.value || null; e.animTime = 0; if (e.animation && hasViews) e.autoAngle = true; changed({ inspector: true, images: true }); });
     $("#e-follow").addEventListener("change", (ev) => { e.followPath = ev.target.checked; if (hasViews) e.autoAngle = true; TL.applyTime(s, state.time); changed({ inspector: true, images: true }); });
     $("#e-clearkeys")?.addEventListener("click", () => { delete e.keys; changed({ inspector: true }); renderTrack(); });
+    $("#e-expr")?.addEventListener("change", (ev) => { e.expression = ev.target.value || null; changed({ inspector: true }); });
+    $("#e-phys")?.addEventListener("change", (ev) => { PH.bodyOf(e).mode = ev.target.value; changed({ inspector: true }); });
+    $("#e-push")?.addEventListener("click", () => { PH.forcesOf(s).items.push(PH.newForce("poussee", e, state.time)); openPanels.add("forces"); changed(); status("Poussée ajoutée à la scène (panneau « Physique et forces »)."); });
     $("#e-label").addEventListener("change", (ev) => { e.label = ev.target.value.trim() || undefined; changed({ inspector: true }); });
     $("#e-back").addEventListener("click", () => { state.selected = null; renderInspector(); redraw(); renderTrack(); $("#inspector").focus(); });
     $("#e-sprite")?.addEventListener("change", (ev) => { e.sprite = ev.target.value; changed({ images: true }); });
@@ -1218,6 +1313,7 @@ function renderInspector() {
         ${slider("post", "bloom", "Halo (bloom)", 0, 1, 0.01)}
         ${slider("post", "vignette", "Vignettage", 0, 0.9, 0.01)}
         ${slider("post", "grain", "Grain", 0, 0.3, 0.005)}`)}
+      ${panel("forces", `Physique et forces (${PH.forcesOf(s).items.length})`, forcesPanel(s))}
       ${panel("dialogues", `Dialogues (${(s.lines || []).length})`, dialoguePanel())}
       <div class="actions"><button id="s-rename">Renommer la scène</button><button id="s-dup">Dupliquer la scène (plan suivant)</button><button id="s-del" class="danger">Supprimer la scène</button></div>`;
     ins.querySelectorAll("[data-sel]").forEach((b) => b.addEventListener("click", () => select(b.dataset.sel)));
@@ -1235,6 +1331,7 @@ function renderInspector() {
     $("#s-format").addEventListener("change", (ev) => { const [w, h] = ev.target.value.split("x").map(Number); s.width = w; s.height = h; fitCanvas(); changed({ inspector: true }); });
     $("#s-dstyle").addEventListener("change", (ev) => { s.dialogueStyle = ev.target.value; changed(); });
     $("#s-addline").addEventListener("click", () => addLine(null));
+    bindForces(s);
     ins.querySelectorAll("[data-line]").forEach((el) => el.addEventListener("change", () => {
       const l = s.lines[+el.dataset.line];
       l[el.dataset.k] = el.dataset.k === "text" || el.dataset.k === "who" ? el.value || (el.dataset.k === "who" ? null : "") : Math.max(0, +el.value || 0);
